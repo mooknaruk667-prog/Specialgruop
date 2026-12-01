@@ -99,15 +99,24 @@ df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
 )
 df_pregnant = df[has_keyword(df['สถานะ'], ['ตั้งครรภ์', 'ท้อง'])].copy()
 
-# ส่วนที่ 4: ผู้ป่วย AIDS (3 กลุ่ม: ขึ้นทะเบียนแล้ว / ประสงค์ / ไม่รับเบี้ย)
-df_aids_reg = df[has_keyword(df['สถานะ'], ['AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว'])].copy()
+# ส่วนที่ 4: ผู้ป่วย AIDS (3 กลุ่ม: ขึ้นทะเบียนแล้ว / ประสงค์รับเบี้ย AIDS / ไม่ประสงค์รับเบี้ย AIDS)
+kw_aids_reg = ['AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว', 'เอดส์ขึ้นทะเบียนแล้ว', 'เอดส์ ขึ้นทะเบียนแล้ว']
+kw_aids_no = ['ไม่ประสงค์รับเบี้ย AIDS', 'ไม่ประสงค์รับเบี้ยAIDS', 'AIDS ไม่รับเบี้ย', 'AIDSไม่รับเบี้ย']
+kw_aids_wish = ['ประสงค์รับเบี้ย AIDS', 'ประสงค์รับเบี้ยAIDS', 'AIDS ประสงค์', 'AIDSประสงค์']
+
+mask_aids_reg = has_keyword(df['สถานะ'], kw_aids_reg)
+mask_aids_no = has_keyword(df['สถานะ'], kw_aids_no)
+# กรอง "ประสงค์รับเบี้ย AIDS" โดยตัดกลุ่ม "ไม่ประสงค์รับเบี้ย AIDS" ออกเพื่อไม่ให้นับซ้ำ
+mask_aids_wish = has_keyword(df['สถานะ'], kw_aids_wish) & (~mask_aids_no)
+
+df_aids_reg = df[mask_aids_reg].copy()
 df_aids_reg['กลุ่มย่อย'] = 'AIDS ขึ้นทะเบียนแล้ว'
 
-df_aids_wish = df[has_keyword(df['สถานะ'], ['AIDS ประสงค์', 'AIDSประสงค์'])].copy()
-df_aids_wish['กลุ่มย่อย'] = 'AIDS ประสงค์'
+df_aids_wish = df[mask_aids_wish].copy()
+df_aids_wish['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS'
 
-df_aids_no = df[has_keyword(df['สถานะ'], ['AIDS ไม่รับเบี้ย', 'AIDSไม่รับเบี้ย'])].copy()
-df_aids_no['กลุ่มย่อย'] = 'AIDS ไม่รับเบี้ย'
+df_aids_no = df[mask_aids_no].copy()
+df_aids_no['กลุ่มย่อย'] = 'ไม่ประสงค์รับเบี้ย AIDS'
 
 df_aids_all = pd.concat([df_aids_reg, df_aids_wish, df_aids_no], ignore_index=True)
 
@@ -117,22 +126,16 @@ kw_central = ['อยู่ในทะเบียนกลาง', 'ทะเ�
 df_no_id = df[has_keyword(df['สถานะ'], kw_no_id)].copy()
 df_central_reg = df[has_keyword(df['สถานะ'], kw_central)].copy()
 
-# ยอดแยกเพศของ บัตรหายฯ และ ทะเบียนกลาง
-_, m_no_id, f_no_id, _, _ = get_gender_summary(df_no_id)
-_, m_central, f_central, _, _ = get_gender_summary(df_central_reg)
+# ผู้ต้องขังที่บัตรหาย/ไม่ประสงค์ทำใหม่ หรือ อยู่ในทะเบียนกลาง (นับแบบไม่ซ้ำราย)
+df_id_issue = df[has_keyword(df['สถานะ'], kw_no_id + kw_central)].copy()
+no_id_total_unique, m_id_issue, f_id_issue, _, _ = get_gender_summary(df_id_issue)
 
 # ฟังก์ชันคำนวณยอดผู้มีบัตรประชาชนแยกเพศ
-# ชายที่มีบัตรฯ = ชายทั้งหมด - (ชายบัตรหายฯ + ชายทะเบียนกลาง)
-# หญิงที่มีบัตรฯ = หญิงทั้งหมด - (หญิงบัตรหายฯ + หญิงทะเบียนกลาง)
 def calc_id_card_stats(total_male, total_female):
     total_all = total_male + total_female
 
-    no_id_m_sum = m_no_id + m_central
-    no_id_f_sum = f_no_id + f_central
-    no_id_total_sum = no_id_m_sum + no_id_f_sum
-
-    has_id_m = max(total_male - no_id_m_sum, 0)
-    has_id_f = max(total_female - no_id_f_sum, 0)
+    has_id_m = max(total_male - m_id_issue, 0)
+    has_id_f = max(total_female - f_id_issue, 0)
     has_id_total = has_id_m + has_id_f
 
     pct_all_m = (total_male / total_all * 100) if total_all > 0 else 0
@@ -142,16 +145,16 @@ def calc_id_card_stats(total_male, total_female):
     pct_has_id_m = (has_id_m / has_id_total * 100) if has_id_total > 0 else 0
     pct_has_id_f = (has_id_f / has_id_total * 100) if has_id_total > 0 else 0
 
-    pct_no_id_all = (no_id_total_sum / total_all * 100) if total_all > 0 else 0
-    pct_no_id_m = (no_id_m_sum / no_id_total_sum * 100) if no_id_total_sum > 0 else 0
-    pct_no_id_f = (no_id_f_sum / no_id_total_sum * 100) if no_id_total_sum > 0 else 0
+    pct_no_id_all = (no_id_total_unique / total_all * 100) if total_all > 0 else 0
+    pct_no_id_m = (m_id_issue / no_id_total_unique * 100) if no_id_total_unique > 0 else 0
+    pct_no_id_f = (f_id_issue / no_id_total_unique * 100) if no_id_total_unique > 0 else 0
 
     return {
         'total_all': total_all, 'total_m': total_male, 'total_f': total_female,
         'pct_all_m': pct_all_m, 'pct_all_f': pct_all_f,
         'has_id_total': has_id_total, 'has_id_m': has_id_m, 'has_id_f': has_id_f,
         'pct_has_id': pct_has_id, 'pct_has_id_m': pct_has_id_m, 'pct_has_id_f': pct_has_id_f,
-        'no_id_total': no_id_total_sum, 'no_id_m': no_id_m_sum, 'no_id_f': no_id_f_sum,
+        'no_id_total': no_id_total_unique, 'no_id_m': m_id_issue, 'no_id_f': f_id_issue,
         'pct_no_id_all': pct_no_id_all, 'pct_no_id_m': pct_no_id_m, 'pct_no_id_f': pct_no_id_f,
     }
 
@@ -227,8 +230,8 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     draw_section("4. สถิติผู้ป่วย AIDS", [
         make_row("ผู้ป่วย AIDS ทั้งหมด", df_aids_all, t_a),
         make_row("- AIDS ขึ้นทะเบียนแล้ว", df_aids_reg, t_a),
-        make_row("- AIDS ประสงค์", df_aids_wish, t_a),
-        make_row("- AIDS ไม่รับเบี้ย", df_aids_no, t_a),
+        make_row("- ประสงค์รับเบี้ย AIDS", df_aids_wish, t_a),
+        make_row("- ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_a),
     ])
 
     # ส่วนที่ 5: รวมข้อมูลผู้มีบัตรประชาชนแยกชาย-หญิงลงในตาราง PDF
@@ -328,8 +331,8 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
     add_table(make_excel_rows([
         ('ผู้ป่วย AIDS ทั้งหมด', df_aids_all),
         ('AIDS ขึ้นทะเบียนแล้ว', df_aids_reg),
-        ('AIDS ประสงค์', df_aids_wish),
-        ('AIDS ไม่รับเบี้ย', df_aids_no)
+        ('ประสงค์รับเบี้ย AIDS', df_aids_wish),
+        ('ไม่ประสงค์รับเบี้ย AIDS', df_aids_no)
     ], df_aids_all.shape[0]), "4. สถิติผู้ป่วย AIDS")
 
     t_id_total = df_no_id.shape[0] + df_central_reg.shape[0]
@@ -490,7 +493,7 @@ def render_aids_card(title, sub_df, total_aids, accent_color):
     pct_total = (t / total_aids * 100) if total_aids > 0 else 0
     return f"""
     <div style="background-color: #f8f9fa; padding: 12px; border-radius: 8px; border-top: 4px solid {accent_color}; border-left: 1px solid #e0e0e0; border-right: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; text-align: center; margin-bottom: 10px;">
-        <div style="font-size: 14px; font-weight: bold; color: #2c3e50;">{title}</div>
+        <div style="font-size: 13px; font-weight: bold; color: #2c3e50;">{title}</div>
         <div style="font-size: 22px; font-weight: bold; color: {accent_color}; margin: 4px 0;">
             {t} <span style="font-size: 13px; font-weight: normal; color: #7f8c8d;">คน ({pct_total:.1f}%)</span>
         </div>
@@ -546,8 +549,8 @@ with main_col2:
 
         c1, c2, c3 = st.columns(3)
         c1.markdown(render_aids_card("AIDS ขึ้นทะเบียนแล้ว", df_aids_reg, t_all, "#2ecc71"), unsafe_allow_html=True)
-        c2.markdown(render_aids_card("AIDS ประสงค์", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
-        c3.markdown(render_aids_card("AIDS ไม่รับเบี้ย", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
+        c2.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
+        c3.markdown(render_aids_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
 
         sun_aids = df_aids_all.groupby(['กลุ่มย่อย', 'เพศ']).size().reset_index(name='จำนวน')
         fig_aids = px.sunburst(
@@ -557,8 +560,8 @@ with main_col2:
             color='กลุ่มย่อย',
             color_discrete_map={
                 'AIDS ขึ้นทะเบียนแล้ว': '#2ecc71',
-                'AIDS ประสงค์': '#f39c12',
-                'AIDS ไม่รับเบี้ย': '#e74c3c'
+                'ประสงค์รับเบี้ย AIDS': '#f39c12',
+                'ไม่ประสงค์รับเบี้ย AIDS': '#e74c3c'
             },
             title="สัดส่วนสถานะผู้ป่วย AIDS และเพศ (คลิกที่กราฟเพื่อเจาะลึก)"
         )
