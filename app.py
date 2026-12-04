@@ -180,7 +180,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     pdf.cell(0, 10, "รายงานสรุปสถิติผู้ต้องขังกลุ่มเปราะบาง เรือนจำจังหวัดบุรีรัมย์", new_x="LMARGIN", new_y="NEXT", align="C")
 
     now = datetime.now()
-    date_str = f"ข้อมูล ณ วันที่ {format_thai_date(now)} (เฉพาะผู้ต้องขังกลุ่มเปราะบางที่อยู่: {df.shape[0]} คน)"
+    date_str = f"ข้อมูล ณ วันที่ {format_thai_date(now)} (เฉพาะผู้ต้องขังกลุ่มเปราะบางที่อยู่)"
     pdf.set_font("Sarabun", "", 11)
     pdf.cell(0, 6, date_str, new_x="LMARGIN", new_y="NEXT", align="C")
     pdf.ln(5)
