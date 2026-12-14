@@ -99,18 +99,23 @@ df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
 )
 df_pregnant = df[has_keyword(df['สถานะ'], ['ตั้งครรภ์', 'ท้อง'])].copy()
 
-# ส่วนที่ 4: ผู้ป่วย AIDS (3 กลุ่ม: ขึ้นทะเบียนแล้ว / ประสงค์รับเบี้ย AIDS / ไม่ประสงค์รับเบี้ย AIDS)
-kw_aids_reg = ['AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว', 'เอดส์ขึ้นทะเบียนแล้ว', 'เอดส์ ขึ้นทะเบียนแล้ว']
+# ส่วนที่ 4: ผู้ป่วย AIDS (4 กลุ่มแบบไม่นับซ้ำ)
+# ลำดับความสำคัญ: ได้รับเบี้ย AIDS แล้ว > ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน > ไม่ประสงค์รับเบี้ย AIDS > ประสงค์รับเบี้ย AIDS
+kw_aids_got = ['ได้รับเบี้ย AIDS แล้ว', 'ได้รับเบี้ยAIDSแล้ว', 'AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว', 'เอดส์ขึ้นทะเบียนแล้ว']
+kw_aids_pending = ['อยู่ระหว่างการขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบี้ยน', 'ระหว่างการขึ้นทะเบียน', 'ระหว่างขึ้นทะเบียน']
 kw_aids_no = ['ไม่ประสงค์รับเบี้ย AIDS', 'ไม่ประสงค์รับเบี้ยAIDS', 'AIDS ไม่รับเบี้ย', 'AIDSไม่รับเบี้ย']
 kw_aids_wish = ['ประสงค์รับเบี้ย AIDS', 'ประสงค์รับเบี้ยAIDS', 'AIDS ประสงค์', 'AIDSประสงค์']
 
-mask_aids_reg = has_keyword(df['สถานะ'], kw_aids_reg)
-mask_aids_no = has_keyword(df['สถานะ'], kw_aids_no)
-# กรอง "ประสงค์รับเบี้ย AIDS" โดยตัดกลุ่ม "ไม่ประสงค์รับเบี้ย AIDS" ออกเพื่อไม่ให้นับซ้ำ
-mask_aids_wish = has_keyword(df['สถานะ'], kw_aids_wish) & (~mask_aids_no)
+mask_aids_got = has_keyword(df['สถานะ'], kw_aids_got)
+mask_aids_pending = has_keyword(df['สถานะ'], kw_aids_pending) & (~mask_aids_got)
+mask_aids_no = has_keyword(df['สถานะ'], kw_aids_no) & (~mask_aids_got) & (~mask_aids_pending)
+mask_aids_wish = has_keyword(df['สถานะ'], kw_aids_wish) & (~mask_aids_got) & (~mask_aids_pending) & (~mask_aids_no)
 
-df_aids_reg = df[mask_aids_reg].copy()
-df_aids_reg['กลุ่มย่อย'] = 'AIDS ขึ้นทะเบียนแล้ว'
+df_aids_got = df[mask_aids_got].copy()
+df_aids_got['กลุ่มย่อย'] = 'ได้รับเบี้ย AIDS แล้ว'
+
+df_aids_pending = df[mask_aids_pending].copy()
+df_aids_pending['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน'
 
 df_aids_wish = df[mask_aids_wish].copy()
 df_aids_wish['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS'
@@ -118,7 +123,7 @@ df_aids_wish['กลุ่มย่อย'] = 'ประสงค์รับเ
 df_aids_no = df[mask_aids_no].copy()
 df_aids_no['กลุ่มย่อย'] = 'ไม่ประสงค์รับเบี้ย AIDS'
 
-df_aids_all = pd.concat([df_aids_reg, df_aids_wish, df_aids_no], ignore_index=True)
+df_aids_all = pd.concat([df_aids_got, df_aids_pending, df_aids_wish, df_aids_no], ignore_index=True)
 
 # ส่วนที่ 5: บัตรประชาชน (บัตรหาย-ไม่ประสงค์ทำใหม่ และ อยู่ในทะเบียนกลาง)
 kw_no_id = ['ไม่มีบัตรประชาชน', 'บัตรปชช หาย', 'ไม่มีบัตร']
@@ -179,8 +184,8 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     pdf.set_font("Sarabun", "B", 16)
     pdf.cell(0, 10, "รายงานสรุปสถิติผู้ต้องขังกลุ่มเปราะบาง เรือนจำจังหวัดบุรีรัมย์", new_x="LMARGIN", new_y="NEXT", align="C")
 
-    now = datetime.now()
-    date_str = f"ข้อมูล ณ วันที่ {format_thai_date(now)} (เฉพาะผู้ต้องขังกลุ่มเปราะบางที่อยู่)"
+    report_date = as_of_date if as_of_date else datetime.now()
+    date_str = f"ข้อมูล ณ วันที่ {format_thai_date(report_date)} (เฉพาะผู้ต้องขังกลุ่มเปราะบางที่อยู่)"
     pdf.set_font("Sarabun", "", 11)
     pdf.cell(0, 6, date_str, new_x="LMARGIN", new_y="NEXT", align="C")
     pdf.ln(5)
@@ -189,7 +194,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
         pdf.set_font("Sarabun", "B", 13)
         pdf.cell(0, 8, title, new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("Sarabun", "B", 10)
-        widths = [82, 22, 30, 30, 26]
+        widths = [84, 20, 30, 30, 26]
         headers = ["รายการ", "รวม (คน)", "ชาย (คน / %)", "หญิง (คน / %)", "สัดส่วน"]
         for h, w in zip(headers, widths):
             pdf.cell(w, 7, h, border=1, align="C")
@@ -229,7 +234,8 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     t_a = df_aids_all.shape[0]
     draw_section("4. สถิติผู้ป่วย AIDS", [
         make_row("ผู้ป่วย AIDS ทั้งหมด", df_aids_all, t_a),
-        make_row("- AIDS ขึ้นทะเบียนแล้ว", df_aids_reg, t_a),
+        make_row("- ได้รับเบี้ย AIDS แล้ว", df_aids_got, t_a),
+        make_row("- ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_a),
         make_row("- ประสงค์รับเบี้ย AIDS", df_aids_wish, t_a),
         make_row("- ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_a),
     ])
@@ -238,7 +244,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     id_stats = calc_id_card_stats(total_male, total_female)
     id_rows = []
     if id_stats['total_all'] > 0:
-        as_of_text = format_thai_date(as_of_date) if as_of_date else format_thai_date(now)
+        as_of_text = format_thai_date(report_date)
         id_rows.append([
             f"ผู้ต้องขังทั้งหมด (ณ {as_of_text})",
             f"{id_stats['total_all']:,}",
@@ -281,9 +287,9 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
         top=Side(style='thin', color='BDC3C7'), bottom=Side(style='thin', color='BDC3C7')
     )
 
-    now = datetime.now()
+    report_date = as_of_date if as_of_date else datetime.now()
     ws.cell(row=2, column=2, value="รายงานสรุปสถิติผู้ต้องขังกลุ่มเปราะบาง เรือนจำจังหวัดบุรีรัมย์").font = title_font
-    ws.cell(row=3, column=2, value=f"ข้อมูล ณ วันที่ {format_thai_date(now)} (เฉพาะผู้ต้องขังที่อยู่)").font = Font(name='Tahoma', size=11, italic=True)
+    ws.cell(row=3, column=2, value=f"ข้อมูล ณ วันที่ {format_thai_date(report_date)} (เฉพาะผู้ต้องขังที่อยู่)").font = Font(name='Tahoma', size=11, italic=True)
 
     def make_excel_rows(items, parent_total):
         rows = []
@@ -330,7 +336,8 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
 
     add_table(make_excel_rows([
         ('ผู้ป่วย AIDS ทั้งหมด', df_aids_all),
-        ('AIDS ขึ้นทะเบียนแล้ว', df_aids_reg),
+        ('ได้รับเบี้ย AIDS แล้ว', df_aids_got),
+        ('ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน', df_aids_pending),
         ('ประสงค์รับเบี้ย AIDS', df_aids_wish),
         ('ไม่ประสงค์รับเบี้ย AIDS', df_aids_no)
     ], df_aids_all.shape[0]), "4. สถิติผู้ป่วย AIDS")
@@ -343,7 +350,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
 
     id_stats = calc_id_card_stats(total_male, total_female)
     if id_stats['total_all'] > 0:
-        as_of_text = format_thai_date(as_of_date) if as_of_date else format_thai_date(now)
+        as_of_text = format_thai_date(report_date)
         add_table(pd.DataFrame([
             {
                 'รายการ': f'ผู้ต้องขังทั้งหมด ณ วันที่ {as_of_text}',
@@ -498,7 +505,7 @@ def render_aids_card(title, sub_df, total_aids, accent_color):
             {t} <span style="font-size: 13px; font-weight: normal; color: #7f8c8d;">คน ({pct_total:.1f}%)</span>
         </div>
         <div style="font-size: 12px; color: #34495e; line-height: 1.5;">
-            <span style="color: #3498db; font-weight: 600;">ชาย {m} ({pm:.1f}%)</span><br>
+            <span style="color: #3498db; font-weight: 600;">ชาย {m} ({pm:.1f}%)</span> |
             <span style="color: #ff66b3; font-weight: 600;">หญิง {f} ({pf:.1f}%)</span>
         </div>
     </div>
@@ -536,7 +543,7 @@ with main_col2:
     )
     st.divider()
 
-    # 4. ผู้ป่วย AIDS (3 กลุ่มย่อย พร้อมแยกชาย-หญิงและเปอร์เซ็นต์)
+    # 4. ผู้ป่วย AIDS (4 กลุ่มย่อยแบบไม่นับซ้ำ พร้อมแยกชาย-หญิงและเปอร์เซ็นต์)
     st.subheader("🎗️ 4. สถิติผู้ป่วย AIDS")
     if not df_aids_all.empty:
         t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_aids_all)
@@ -547,10 +554,14 @@ with main_col2:
             delta_color="off"
         )
 
-        c1, c2, c3 = st.columns(3)
-        c1.markdown(render_aids_card("AIDS ขึ้นทะเบียนแล้ว", df_aids_reg, t_all, "#2ecc71"), unsafe_allow_html=True)
-        c2.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
-        c3.markdown(render_aids_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
+        # แสดงการ์ด 4 กลุ่มย่อยแบบ 2x2 เพื่อให้อ่านง่าย
+        r1c1, r1c2 = st.columns(2)
+        r1c1.markdown(render_aids_card("ได้รับเบี้ย AIDS แล้ว", df_aids_got, t_all, "#2ecc71"), unsafe_allow_html=True)
+        r1c2.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_all, "#3498db"), unsafe_allow_html=True)
+
+        r2c1, r2c2 = st.columns(2)
+        r2c1.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
+        r2c2.markdown(render_aids_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
 
         sun_aids = df_aids_all.groupby(['กลุ่มย่อย', 'เพศ']).size().reset_index(name='จำนวน')
         fig_aids = px.sunburst(
@@ -559,7 +570,8 @@ with main_col2:
             values='จำนวน',
             color='กลุ่มย่อย',
             color_discrete_map={
-                'AIDS ขึ้นทะเบียนแล้ว': '#2ecc71',
+                'ได้รับเบี้ย AIDS แล้ว': '#2ecc71',
+                'ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน': '#3498db',
                 'ประสงค์รับเบี้ย AIDS': '#f39c12',
                 'ไม่ประสงค์รับเบี้ย AIDS': '#e74c3c'
             },
