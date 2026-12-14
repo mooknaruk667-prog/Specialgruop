@@ -102,12 +102,17 @@ df_elder_refuse['กลุ่มย่อย'] = 'ปฏิเสธรับเ
 
 df_elder_all = pd.concat([df_elder_get, df_elder_pending, df_elder_refuse], ignore_index=True)
 
-# ส่วนที่ 2: ผู้พิการ (นับจาก พิการไม่ได้เบี้ย และ พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ) แบบไม่นับซ้ำ)
+# ส่วนที่ 2: ผู้พิการ (3 กลุ่มแบบไม่นับซ้ำ: พิการได้เบี้ย / พิการไม่ได้เบี้ย / พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ))
 kw_dis_cert = [r'พิการ.*ประสานขอใบรับรองความพิการ', r'ประสานขอใบรับรองความพิการ']
 kw_dis_not = ['พิการไม่ได้เบี้ย']
+kw_dis_get = ['พิการได้เบี้ย', 'พืการได้เบี้ย']
 
 mask_dis_cert = has_keyword(df['สถานะ'], kw_dis_cert)
 mask_dis_not = has_keyword(df['สถานะ'], kw_dis_not) & (~mask_dis_cert)
+mask_dis_get = has_keyword(df['สถานะ'], kw_dis_get) & (~mask_dis_cert) & (~mask_dis_not)
+
+df_dis_get = df[mask_dis_get].copy()
+df_dis_get['กลุ่มย่อย'] = 'พิการได้เบี้ย'
 
 df_dis_not = df[mask_dis_not].copy()
 df_dis_not['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย'
@@ -115,7 +120,7 @@ df_dis_not['กลุ่มย่อย'] = 'พิการไม่ได้�
 df_dis_cert = df[mask_dis_cert].copy()
 df_dis_cert['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)'
 
-df_dis_all = pd.concat([df_dis_not, df_dis_cert], ignore_index=True)
+df_dis_all = pd.concat([df_dis_get, df_dis_not, df_dis_cert], ignore_index=True)
 
 # ส่วนที่ 3: เด็กติดมารดา (นับจากข้อมูล "มีเด็กติดมารดา")
 df_child_with_mother = df[has_keyword(df['สถานะ'], ['มีเด็กติดมารดา'])].copy()
@@ -244,6 +249,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     t_d = df_dis_all.shape[0]
     draw_section("2. สถิติผู้พิการ", [
         make_row("ผู้พิการทั้งหมด", df_dis_all, t_d),
+        make_row("- พิการได้เบี้ย", df_dis_get, t_d),
         make_row("- พิการไม่ได้เบี้ย", df_dis_not, t_d),
         make_row("- พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_d),
     ])
@@ -354,6 +360,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
 
     add_table(make_excel_rows([
         ('ผู้พิการทั้งหมด', df_dis_all),
+        ('พิการได้เบี้ย', df_dis_get),
         ('พิการไม่ได้เบี้ย', df_dis_not),
         ('พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)', df_dis_cert)
     ], df_dis_all.shape[0]), "2. สถิติผู้พิการ")
@@ -511,8 +518,8 @@ def render_disability_card(title, sub_df, total_parent, badge_bg, accent_color):
     t, m, f, pm, pf = get_gender_summary(sub_df)
     pct_total = (t / total_parent * 100) if total_parent > 0 else 0
     return f"""
-    <div style="background-color: #ffffff; padding: 16px; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 3px 8px rgba(0,0,0,0.05); margin-bottom: 12px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+    <div style="background-color: #ffffff; padding: 14px 16px; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 3px 8px rgba(0,0,0,0.05); margin-bottom: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
             <span style="background-color: {badge_bg}; color: {accent_color}; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px;">
                 {title}
             </span>
@@ -520,8 +527,8 @@ def render_disability_card(title, sub_df, total_parent, badge_bg, accent_color):
                 สัดส่วน {pct_total:.1f}%
             </span>
         </div>
-        <div style="display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px;">
-            <span style="font-size: 32px; font-weight: 800; color: #1e293b; line-height: 1;">{t:,}</span>
+        <div style="display: flex; align-items: baseline; gap: 6px; margin-bottom: 10px;">
+            <span style="font-size: 30px; font-weight: 800; color: #1e293b; line-height: 1;">{t:,}</span>
             <span style="font-size: 14px; color: #64748b;">คน</span>
         </div>
         <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 5px;">
@@ -572,7 +579,7 @@ with main_col1:
     st.metric(label="จำนวนเด็กติดมารดาทั้งหมด", value=f"{df_child_with_mother.shape[0]} คน")
 
 with main_col2:
-    # 2. สถิติผู้พิการ (นับจาก พิการไม่ได้เบี้ย และ พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ) พร้อมการ์ดดีไซน์เฉพาะ)
+    # 2. สถิติผู้พิการ (3 กลุ่ม พร้อมการ์ดดีไซน์เฉพาะ)
     st.subheader("♿ 2. สถิติผู้พิการ")
     if not df_dis_all.empty:
         t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_dis_all)
@@ -581,6 +588,10 @@ with main_col2:
             f"{t_all} คน",
             f"ชาย {m_all} ({pm_all:.1f}%) | หญิง {f_all} ({pf_all:.1f}%)",
             delta_color="off"
+        )
+        st.markdown(
+            render_disability_card("พิการได้เบี้ย", df_dis_get, t_all, "#dcfce7", "#15803d"),
+            unsafe_allow_html=True
         )
         st.markdown(
             render_disability_card("พิการไม่ได้เบี้ย", df_dis_not, t_all, "#fef3c7", "#d97706"),
