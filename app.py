@@ -100,7 +100,7 @@ df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
 df_pregnant = df[has_keyword(df['สถานะ'], ['ตั้งครรภ์', 'ท้อง'])].copy()
 
 # ส่วนที่ 4: ผู้ป่วย AIDS (4 กลุ่มแบบไม่นับซ้ำ)
-# ลำดับความสำคัญ: ได้รับเบี้ย AIDS แล้ว > ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน > ไม่ประสงค์รับเบี้ย AIDS > ประสงค์รับเบี้ย AIDS
+# ลำดับความสำคัญ: ได้รับเบี้ย AIDS แล้ว > ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน > ไม่ประสงค์รับเบี้ย AIDS > ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)
 kw_aids_got = ['ได้รับเบี้ย AIDS แล้ว', 'ได้รับเบี้ยAIDSแล้ว', 'AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว', 'เอดส์ขึ้นทะเบียนแล้ว']
 kw_aids_pending = ['อยู่ระหว่างการขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบี้ยน', 'ระหว่างการขึ้นทะเบียน', 'ระหว่างขึ้นทะเบียน']
 kw_aids_no = ['ไม่ประสงค์รับเบี้ย AIDS', 'ไม่ประสงค์รับเบี้ยAIDS', 'AIDS ไม่รับเบี้ย', 'AIDSไม่รับเบี้ย']
@@ -118,7 +118,7 @@ df_aids_pending = df[mask_aids_pending].copy()
 df_aids_pending['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน'
 
 df_aids_wish = df[mask_aids_wish].copy()
-df_aids_wish['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS'
+df_aids_wish['กลุ่มย่อย'] = 'ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)'
 
 df_aids_no = df[mask_aids_no].copy()
 df_aids_no['กลุ่มย่อย'] = 'ไม่ประสงค์รับเบี้ย AIDS'
@@ -236,7 +236,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
         make_row("ผู้ป่วย AIDS ทั้งหมด", df_aids_all, t_a),
         make_row("- ได้รับเบี้ย AIDS แล้ว", df_aids_got, t_a),
         make_row("- ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_a),
-        make_row("- ประสงค์รับเบี้ย AIDS", df_aids_wish, t_a),
+        make_row("- ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)", df_aids_wish, t_a),
         make_row("- ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_a),
     ])
 
@@ -338,7 +338,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
         ('ผู้ป่วย AIDS ทั้งหมด', df_aids_all),
         ('ได้รับเบี้ย AIDS แล้ว', df_aids_got),
         ('ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน', df_aids_pending),
-        ('ประสงค์รับเบี้ย AIDS', df_aids_wish),
+        ('ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)', df_aids_wish),
         ('ไม่ประสงค์รับเบี้ย AIDS', df_aids_no)
     ], df_aids_all.shape[0]), "4. สถิติผู้ป่วย AIDS")
 
@@ -543,7 +543,7 @@ with main_col2:
     )
     st.divider()
 
-    # 4. ผู้ป่วย AIDS (4 กลุ่มย่อยแบบไม่นับซ้ำ พร้อมแยกชาย-หญิงและเปอร์เซ็นต์)
+    # 4. ผู้ป่วย AIDS (4 กลุ่มย่อยแบบไม่นับซ้ำ พร้อมแยกชาย-หญิงและเปอร์เซ็นต์ ไม่มีกราฟวงกลม)
     st.subheader("🎗️ 4. สถิติผู้ป่วย AIDS")
     if not df_aids_all.empty:
         t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_aids_all)
@@ -560,26 +560,8 @@ with main_col2:
         r1c2.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_all, "#3498db"), unsafe_allow_html=True)
 
         r2c1, r2c2 = st.columns(2)
-        r2c1.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
+        r2c1.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
         r2c2.markdown(render_aids_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
-
-        sun_aids = df_aids_all.groupby(['กลุ่มย่อย', 'เพศ']).size().reset_index(name='จำนวน')
-        fig_aids = px.sunburst(
-            sun_aids,
-            path=['กลุ่มย่อย', 'เพศ'],
-            values='จำนวน',
-            color='กลุ่มย่อย',
-            color_discrete_map={
-                'ได้รับเบี้ย AIDS แล้ว': '#2ecc71',
-                'ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน': '#3498db',
-                'ประสงค์รับเบี้ย AIDS': '#f39c12',
-                'ไม่ประสงค์รับเบี้ย AIDS': '#e74c3c'
-            },
-            title="สัดส่วนสถานะผู้ป่วย AIDS และเพศ (คลิกที่กราฟเพื่อเจาะลึก)"
-        )
-        fig_aids.update_traces(textinfo="label+value+percent parent")
-        fig_aids.update_layout(margin=dict(t=35, b=10, l=10, r=10), height=320)
-        st.plotly_chart(fig_aids, use_container_width=True)
     else:
         st.info("ไม่มีข้อมูลผู้ป่วย AIDS")
 
