@@ -90,7 +90,7 @@ def build_two_group_df(df_base, kw_get, kw_not_get, label_get, label_not_get):
     combined = pd.concat([sub_get, sub_not], ignore_index=True)
     return combined, sub_get, sub_not
 
-# ส่วนที่ 1: ผู้สูงอายุ (3 กลุ่ม: สูงอายุได้เบี้ย / สูงอายุได้เบี้ย (รอขึ้นทะเบียน) / ปฏิเสธรับเบี้ยสูงอายุ)
+# ส่วนที่ 1: ผู้สูงอายุ (3 กลุ่ม: สูงอายุได้เบี้ย / สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน) / ปฏิเสธรับเบี้ยสูงอายุ)
 # กรอง "รอขึ้นทะเบียน" ก่อนเพื่อไม่ให้ซ้ำกับ "สูงอายุได้เบี้ย"
 kw_elder_pending = [r'สูงอายุ.*รอขึ้นทะเบียน']
 kw_elder_refuse = ['ปฎิเสธรับเบี้ยสูงอายุ', 'ปฏิเสธรับเบี้ยสูงอายุ']
@@ -104,7 +104,7 @@ df_elder_get = df[mask_elder_get].copy()
 df_elder_get['กลุ่มย่อย'] = 'สูงอายุได้เบี้ย'
 
 df_elder_pending = df[mask_elder_pending].copy()
-df_elder_pending['กลุ่มย่อย'] = 'สูงอายุได้เบี้ย (รอขึ้นทะเบียน)'
+df_elder_pending['กลุ่มย่อย'] = 'สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน)'
 
 df_elder_refuse = df[mask_elder_refuse].copy()
 df_elder_refuse['กลุ่มย่อย'] = 'ปฏิเสธรับเบี้ยสูงอายุ'
@@ -113,7 +113,7 @@ df_elder_all = pd.concat([df_elder_get, df_elder_pending, df_elder_refuse], igno
 
 # ส่วนที่ 2: ผู้พิการ
 df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
-    df, ['พิการได้เบี้ย'], ['พิการไม่ได้เบี้ย'], 'พิการได้เบี้ย', 'พิการไม่ได้เบี้ย'
+    df, ['พิการได้เบี้ย'], ['พิการไม่ได้เบี้ย'], 'พิการได้เบี้ย', 'พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)'
 )
 
 # ส่วนที่ 3: เด็กติดมารดา (นับจากข้อมูล "มีเด็กติดมารดา")
@@ -236,7 +236,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     draw_section("1. สถิติผู้สูงอายุ", [
         make_row("ผู้สูงอายุทั้งหมด", df_elder_all, t_e),
         make_row("- สูงอายุได้เบี้ย", df_elder_get, t_e),
-        make_row("- สูงอายุได้เบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_e),
+        make_row("- สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_e),
         make_row("- ปฏิเสธรับเบี้ยสูงอายุ", df_elder_refuse, t_e),
     ])
 
@@ -244,7 +244,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     draw_section("2. สถิติผู้พิการ", [
         make_row("ผู้พิการทั้งหมด", df_dis_all, t_d),
         make_row("- พิการได้เบี้ย", df_dis_get, t_d),
-        make_row("- พิการไม่ได้เบี้ย", df_dis_not, t_d),
+        make_row("- พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_not, t_d),
     ])
 
     pdf.set_font("Sarabun", "B", 13)
@@ -347,12 +347,14 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
     add_table(make_excel_rows([
         ('ผู้สูงอายุทั้งหมด', df_elder_all),
         ('สูงอายุได้เบี้ย', df_elder_get),
-        ('สูงอายุได้เบี้ย (รอขึ้นทะเบียน)', df_elder_pending),
+        ('สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน)', df_elder_pending),
         ('ปฏิเสธรับเบี้ยสูงอายุ', df_elder_refuse)
     ], df_elder_all.shape[0]), "1. สถิติผู้สูงอายุ")
 
     add_table(make_excel_rows([
-        ('ผู้พิการทั้งหมด', df_dis_all), ('พิการได้เบี้ย', df_dis_get), ('พิการไม่ได้เบี้ย', df_dis_not)
+        ('ผู้พิการทั้งหมด', df_dis_all),
+        ('พิการได้เบี้ย', df_dis_get),
+        ('พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)', df_dis_not)
     ], df_dis_all.shape[0]), "2. สถิติผู้พิการ")
 
     add_table(pd.DataFrame([{'รายการ': 'เด็กติดมารดา', 'รวม (คน)': df_child_with_mother.shape[0]}]), "3. สถิติเด็กติดมารดา")
@@ -560,7 +562,7 @@ with main_col1:
         )
         c1, c2, c3 = st.columns(3)
         c1.markdown(render_sub_card("สูงอายุได้เบี้ย", df_elder_get, t_all, "#2ecc71"), unsafe_allow_html=True)
-        c2.markdown(render_sub_card("สูงอายุได้เบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_all, "#3498db"), unsafe_allow_html=True)
+        c2.markdown(render_sub_card("สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_all, "#3498db"), unsafe_allow_html=True)
         c3.markdown(render_sub_card("ปฏิเสธรับเบี้ยสูงอายุ", df_elder_refuse, t_all, "#e74c3c"), unsafe_allow_html=True)
     else:
         st.info("ไม่มีข้อมูลผู้สูงอายุ")
@@ -574,7 +576,7 @@ with main_col2:
     render_group_section(
         "♿ 2. สถิติผู้พิการ",
         df_dis_all, df_dis_get, df_dis_not,
-        "พิการได้เบี้ย", "พิการไม่ได้เบี้ย"
+        "พิการได้เบี้ย", "พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)"
     )
     st.divider()
 
