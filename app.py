@@ -102,7 +102,7 @@ df_elder_refuse['กลุ่มย่อย'] = 'ปฏิเสธรับเ
 
 df_elder_all = pd.concat([df_elder_get, df_elder_pending, df_elder_refuse], ignore_index=True)
 
-# ส่วนที่ 2: ผู้พิการ (3 กลุ่มแบบไม่นับซ้ำ: พิการได้เบี้ย / พิการไม่ได้เบี้ย / พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ))
+# ส่วนที่ 2: ผู้พิการ (3 กลุ่มแบบไม่นับซ้ำ: พิการได้เบี้ย / พิการไม่ได้เบี้ย / พิการรอดำเนินการ (ประสานขอใบรับรองความพิการ))
 kw_dis_cert = [r'พิการ.*ประสานขอใบรับรองความพิการ', r'ประสานขอใบรับรองความพิการ']
 kw_dis_not = ['พิการไม่ได้เบี้ย']
 kw_dis_get = ['พิการได้เบี้ย', 'พืการได้เบี้ย']
@@ -118,7 +118,7 @@ df_dis_not = df[mask_dis_not].copy()
 df_dis_not['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย'
 
 df_dis_cert = df[mask_dis_cert].copy()
-df_dis_cert['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)'
+df_dis_cert['กลุ่มย่อย'] = 'พิการรอดำเนินการ (ประสานขอใบรับรองความพิการ)'
 
 df_dis_all = pd.concat([df_dis_get, df_dis_not, df_dis_cert], ignore_index=True)
 
@@ -251,7 +251,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
         make_row("ผู้พิการทั้งหมด", df_dis_all, t_d),
         make_row("- พิการได้เบี้ย", df_dis_get, t_d),
         make_row("- พิการไม่ได้เบี้ย", df_dis_not, t_d),
-        make_row("- พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_d),
+        make_row("- พิการรอดำเนินการ (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_d),
     ])
 
     pdf.set_font("Sarabun", "B", 13)
@@ -362,7 +362,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
         ('ผู้พิการทั้งหมด', df_dis_all),
         ('พิการได้เบี้ย', df_dis_get),
         ('พิการไม่ได้เบี้ย', df_dis_not),
-        ('พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)', df_dis_cert)
+        ('พิการรอดำเนินการ (ประสานขอใบรับรองความพิการ)', df_dis_cert)
     ], df_dis_all.shape[0]), "2. สถิติผู้พิการ")
 
     add_table(pd.DataFrame([{'รายการ': 'เด็กติดมารดา', 'รวม (คน)': df_child_with_mother.shape[0]}]), "3. สถิติเด็กติดมารดา")
@@ -598,7 +598,7 @@ with main_col2:
             unsafe_allow_html=True
         )
         st.markdown(
-            render_disability_card("พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_all, "#f3e8ff", "#7c3aed"),
+            render_disability_card("พิการรอดำเนินการ (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_all, "#f3e8ff", "#7c3aed"),
             unsafe_allow_html=True
         )
     else:
