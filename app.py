@@ -97,10 +97,11 @@ df_elder_all, df_elder_get, df_elder_not = build_two_group_df(
 df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
     df, ['พิการได้เบี้ย'], ['พิการไม่ได้เบี้ย'], 'พิการได้เบี้ย', 'พิการไม่ได้เบี้ย'
 )
-df_pregnant = df[has_keyword(df['สถานะ'], ['ตั้งครรภ์', 'ท้อง'])].copy()
+
+# ส่วนที่ 3: เด็กติดมารดา
+df_child_with_mother = df[has_keyword(df['สถานะ'], ['เด็กติดมารดา', 'ติดมารดา'])].copy()
 
 # ส่วนที่ 4: ผู้ป่วย AIDS (4 กลุ่มแบบไม่นับซ้ำ)
-# ลำดับความสำคัญ: ได้รับเบี้ย AIDS แล้ว > ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน > ไม่ประสงค์รับเบี้ย AIDS > ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)
 kw_aids_got = ['ได้รับเบี้ย AIDS แล้ว', 'ได้รับเบี้ยAIDSแล้ว', 'AIDS ขึ้นทะเบียนแล้ว', 'AIDSขึ้นทะเบียนแล้ว', 'เอดส์ขึ้นทะเบียนแล้ว']
 kw_aids_pending = ['อยู่ระหว่างการขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบียน', 'อยู่ระหว่างขึ้นทะเบี้ยน', 'ระหว่างการขึ้นทะเบียน', 'ระหว่างขึ้นทะเบียน']
 kw_aids_no = ['ไม่ประสงค์รับเบี้ย AIDS', 'ไม่ประสงค์รับเบี้ยAIDS', 'AIDS ไม่รับเบี้ย', 'AIDSไม่รับเบี้ย']
@@ -228,7 +229,7 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     ])
 
     pdf.set_font("Sarabun", "B", 13)
-    pdf.cell(0, 8, f"3. สถิติผู้ต้องขังหญิงตั้งครรภ์: {df_pregnant.shape[0]} คน", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"3. สถิติเด็กติดมารดา: {df_child_with_mother.shape[0]} คน", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     t_a = df_aids_all.shape[0]
@@ -332,7 +333,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
         ('ผู้พิการทั้งหมด', df_dis_all), ('พิการได้เบี้ย', df_dis_get), ('พิการไม่ได้เบี้ย', df_dis_not)
     ], df_dis_all.shape[0]), "2. สถิติผู้พิการ")
 
-    add_table(pd.DataFrame([{'รายการ': 'หญิงตั้งครรภ์', 'รวม (คน)': df_pregnant.shape[0]}]), "3. สถิติหญิงตั้งครรภ์")
+    add_table(pd.DataFrame([{'รายการ': 'เด็กติดมารดา', 'รวม (คน)': df_child_with_mother.shape[0]}]), "3. สถิติเด็กติดมารดา")
 
     add_table(make_excel_rows([
         ('ผู้ป่วย AIDS ทั้งหมด', df_aids_all),
@@ -410,7 +411,7 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
 
     add_raw_sheet("1. ผู้สูงอายุ", df_elder_all)
     add_raw_sheet("2. ผู้พิการ", df_dis_all)
-    add_raw_sheet("3. หญิงตั้งครรภ์", df_pregnant)
+    add_raw_sheet("3. เด็กติดมารดา", df_child_with_mother)
     add_raw_sheet("4. ผู้ป่วย AIDS", df_aids_all)
     add_raw_sheet("5.1 บัตรหาย-ไม่ประสงค์ทำใหม่", df_no_id)
     add_raw_sheet("5.2 อยู่ในทะเบียนกลาง", df_central_reg)
@@ -532,8 +533,8 @@ with main_col1:
     )
     st.divider()
 
-    st.subheader("🤰 3. สถิติผู้ต้องขังหญิงตั้งครรภ์")
-    st.metric(label="จำนวนหญิงตั้งครรภ์ทั้งหมด", value=f"{df_pregnant.shape[0]} คน")
+    st.subheader("👶 3. สถิติเด็กติดมารดา")
+    st.metric(label="จำนวนเด็กติดมารดาทั้งหมด", value=f"{df_child_with_mother.shape[0]} คน")
 
 with main_col2:
     render_group_section(
