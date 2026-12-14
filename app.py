@@ -82,16 +82,7 @@ def get_gender_summary(sub_df):
     pct_f = (f / total * 100) if total > 0 else 0
     return total, m, f, pct_m, pct_f
 
-def build_two_group_df(df_base, kw_get, kw_not_get, label_get, label_not_get):
-    sub_get = df_base[has_keyword(df_base['สถานะ'], kw_get)].copy()
-    sub_get['กลุ่มย่อย'] = label_get
-    sub_not = df_base[has_keyword(df_base['สถานะ'], kw_not_get)].copy()
-    sub_not['กลุ่มย่อย'] = label_not_get
-    combined = pd.concat([sub_get, sub_not], ignore_index=True)
-    return combined, sub_get, sub_not
-
 # ส่วนที่ 1: ผู้สูงอายุ (3 กลุ่ม: สูงอายุได้เบี้ย / สูงอายุประสงค์รับเบี้ย (รอขึ้นทะเบียน) / ปฏิเสธรับเบี้ยสูงอายุ)
-# กรอง "รอขึ้นทะเบียน" ก่อนเพื่อไม่ให้ซ้ำกับ "สูงอายุได้เบี้ย"
 kw_elder_pending = [r'สูงอายุ.*รอขึ้นทะเบียน']
 kw_elder_refuse = ['ปฎิเสธรับเบี้ยสูงอายุ', 'ปฏิเสธรับเบี้ยสูงอายุ']
 kw_elder_get = ['สูงอายุได้เบี้ย']
@@ -111,10 +102,20 @@ df_elder_refuse['กลุ่มย่อย'] = 'ปฏิเสธรับเ
 
 df_elder_all = pd.concat([df_elder_get, df_elder_pending, df_elder_refuse], ignore_index=True)
 
-# ส่วนที่ 2: ผู้พิการ
-df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
-    df, ['พิการได้เบี้ย'], ['พิการไม่ได้เบี้ย'], 'พิการได้เบี้ย', 'พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)'
-)
+# ส่วนที่ 2: ผู้พิการ (นับจาก พิการไม่ได้เบี้ย และ พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ) แบบไม่นับซ้ำ)
+kw_dis_cert = [r'พิการ.*ประสานขอใบรับรองความพิการ', r'ประสานขอใบรับรองความพิการ']
+kw_dis_not = ['พิการไม่ได้เบี้ย']
+
+mask_dis_cert = has_keyword(df['สถานะ'], kw_dis_cert)
+mask_dis_not = has_keyword(df['สถานะ'], kw_dis_not) & (~mask_dis_cert)
+
+df_dis_not = df[mask_dis_not].copy()
+df_dis_not['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย'
+
+df_dis_cert = df[mask_dis_cert].copy()
+df_dis_cert['กลุ่มย่อย'] = 'พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)'
+
+df_dis_all = pd.concat([df_dis_not, df_dis_cert], ignore_index=True)
 
 # ส่วนที่ 3: เด็กติดมารดา (นับจากข้อมูล "มีเด็กติดมารดา")
 df_child_with_mother = df[has_keyword(df['สถานะ'], ['มีเด็กติดมารดา'])].copy()
@@ -243,8 +244,8 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     t_d = df_dis_all.shape[0]
     draw_section("2. สถิติผู้พิการ", [
         make_row("ผู้พิการทั้งหมด", df_dis_all, t_d),
-        make_row("- พิการได้เบี้ย", df_dis_get, t_d),
-        make_row("- พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_not, t_d),
+        make_row("- พิการไม่ได้เบี้ย", df_dis_not, t_d),
+        make_row("- พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_d),
     ])
 
     pdf.set_font("Sarabun", "B", 13)
@@ -353,8 +354,8 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
 
     add_table(make_excel_rows([
         ('ผู้พิการทั้งหมด', df_dis_all),
-        ('พิการได้เบี้ย', df_dis_get),
-        ('พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)', df_dis_not)
+        ('พิการไม่ได้เบี้ย', df_dis_not),
+        ('พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)', df_dis_cert)
     ], df_dis_all.shape[0]), "2. สถิติผู้พิการ")
 
     add_table(pd.DataFrame([{'รายการ': 'เด็กติดมารดา', 'รวม (คน)': df_child_with_mother.shape[0]}]), "3. สถิติเด็กติดมารดา")
@@ -489,37 +490,6 @@ with col_btn2:
     )
 st.divider()
 
-def render_group_section(title, df_all, df_get, df_not, label_get, label_not):
-    st.subheader(title)
-    if df_all.empty:
-        st.info("ไม่มีข้อมูลในกลุ่มนี้")
-        return
-
-    t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_all)
-    t_get, m_get, f_get, pm_get, pf_get = get_gender_summary(df_get)
-    t_not, m_not, f_not, pm_not, pf_not = get_gender_summary(df_not)
-
-    pct_get = (t_get / t_all * 100) if t_all > 0 else 0
-    pct_not = (t_not / t_all * 100) if t_all > 0 else 0
-
-    c1, c2, c3 = st.columns(3)
-    c1.metric("รวมทั้งหมด", f"{t_all} คน", f"ชาย {m_all} ({pm_all:.1f}%) | หญิง {f_all} ({pf_all:.1f}%)", delta_color="off")
-    c2.metric(label_get, f"{t_get} คน", f"คิดเป็น {pct_get:.1f}%", delta_color="off")
-    c3.metric(label_not, f"{t_not} คน", f"คิดเป็น {pct_not:.1f}%", delta_color="inverse")
-
-    sun_df = df_all.groupby(['กลุ่มย่อย', 'เพศ']).size().reset_index(name='จำนวน')
-    fig = px.sunburst(
-        sun_df,
-        path=['กลุ่มย่อย', 'เพศ'],
-        values='จำนวน',
-        color='กลุ่มย่อย',
-        color_discrete_map={label_get: '#2ecc71', label_not: '#e74c3c'},
-        title="สัดส่วนการรับเบี้ยและเพศ (คลิกที่กราฟเพื่อเจาะลึก)"
-    )
-    fig.update_traces(textinfo="label+value+percent parent")
-    fig.update_layout(margin=dict(t=35, b=10, l=10, r=10), height=320)
-    st.plotly_chart(fig, use_container_width=True)
-
 def render_sub_card(title, sub_df, total_parent, accent_color):
     t, m, f, pm, pf = get_gender_summary(sub_df)
     pct_total = (t / total_parent * 100) if total_parent > 0 else 0
@@ -532,6 +502,35 @@ def render_sub_card(title, sub_df, total_parent, accent_color):
         <div style="font-size: 12px; color: #34495e; line-height: 1.5;">
             <span style="color: #3498db; font-weight: 600;">ชาย {m} ({pm:.1f}%)</span> |
             <span style="color: #ff66b3; font-weight: 600;">หญิง {f} ({pf:.1f}%)</span>
+        </div>
+    </div>
+    """
+
+# การ์ดดีไซน์เฉพาะสำหรับส่วนที่ 2 (ผู้พิการ) เพื่อแยกความแตกต่างและอ่านง่าย
+def render_disability_card(title, sub_df, total_parent, badge_bg, accent_color):
+    t, m, f, pm, pf = get_gender_summary(sub_df)
+    pct_total = (t / total_parent * 100) if total_parent > 0 else 0
+    return f"""
+    <div style="background-color: #ffffff; padding: 16px; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 3px 8px rgba(0,0,0,0.05); margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span style="background-color: {badge_bg}; color: {accent_color}; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px;">
+                {title}
+            </span>
+            <span style="font-size: 12px; font-weight: 600; color: #64748b;">
+                สัดส่วน {pct_total:.1f}%
+            </span>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px;">
+            <span style="font-size: 32px; font-weight: 800; color: #1e293b; line-height: 1;">{t:,}</span>
+            <span style="font-size: 14px; color: #64748b;">คน</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 5px;">
+            <span style="color: #2563eb;">ชาย {m:,} คน ({pm:.1f}%)</span>
+            <span style="color: #db2777;">หญิง {f:,} คน ({pf:.1f}%)</span>
+        </div>
+        <div style="display: flex; height: 8px; border-radius: 4px; overflow: hidden; background-color: #f1f5f9;">
+            <div style="width: {pm:.1f}%; background-color: #3b82f6;"></div>
+            <div style="width: {pf:.1f}%; background-color: #ec4899;"></div>
         </div>
     </div>
     """
@@ -573,11 +572,27 @@ with main_col1:
     st.metric(label="จำนวนเด็กติดมารดาทั้งหมด", value=f"{df_child_with_mother.shape[0]} คน")
 
 with main_col2:
-    render_group_section(
-        "♿ 2. สถิติผู้พิการ",
-        df_dis_all, df_dis_get, df_dis_not,
-        "พิการได้เบี้ย", "พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)"
-    )
+    # 2. สถิติผู้พิการ (นับจาก พิการไม่ได้เบี้ย และ พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ) พร้อมการ์ดดีไซน์เฉพาะ)
+    st.subheader("♿ 2. สถิติผู้พิการ")
+    if not df_dis_all.empty:
+        t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_dis_all)
+        st.metric(
+            "ผู้พิการรวมทั้งหมด",
+            f"{t_all} คน",
+            f"ชาย {m_all} ({pm_all:.1f}%) | หญิง {f_all} ({pf_all:.1f}%)",
+            delta_color="off"
+        )
+        st.markdown(
+            render_disability_card("พิการไม่ได้เบี้ย", df_dis_not, t_all, "#fef3c7", "#d97706"),
+            unsafe_allow_html=True
+        )
+        st.markdown(
+            render_disability_card("พิการไม่ได้เบี้ย (ประสานขอใบรับรองความพิการ)", df_dis_cert, t_all, "#f3e8ff", "#7c3aed"),
+            unsafe_allow_html=True
+        )
+    else:
+        st.info("ไม่มีข้อมูลผู้พิการ")
+
     st.divider()
 
     # 4. ผู้ป่วย AIDS (4 กลุ่มย่อยแบบไม่นับซ้ำ พร้อมแยกชาย-หญิงและเปอร์เซ็นต์ ไม่มีกราฟวงกลม)
