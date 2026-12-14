@@ -90,10 +90,28 @@ def build_two_group_df(df_base, kw_get, kw_not_get, label_get, label_not_get):
     combined = pd.concat([sub_get, sub_not], ignore_index=True)
     return combined, sub_get, sub_not
 
-# เตรียมชุดข้อมูลทั้ง 5 ส่วน
-df_elder_all, df_elder_get, df_elder_not = build_two_group_df(
-    df, ['สูงอายุได้เบี้ย'], ['สูงอายุไม่ได้เบี้ย'], 'สูงอายุได้เบี้ย', 'สูงอายุไม่ได้เบี้ย'
-)
+# ส่วนที่ 1: ผู้สูงอายุ (3 กลุ่ม: สูงอายุได้เบี้ย / สูงอายุได้เบี้ย (รอขึ้นทะเบียน) / ปฏิเสธรับเบี้ยสูงอายุ)
+# กรอง "รอขึ้นทะเบียน" ก่อนเพื่อไม่ให้ซ้ำกับ "สูงอายุได้เบี้ย"
+kw_elder_pending = [r'สูงอายุ.*รอขึ้นทะเบียน']
+kw_elder_refuse = ['ปฎิเสธรับเบี้ยสูงอายุ', 'ปฏิเสธรับเบี้ยสูงอายุ']
+kw_elder_get = ['สูงอายุได้เบี้ย']
+
+mask_elder_pending = has_keyword(df['สถานะ'], kw_elder_pending)
+mask_elder_refuse = has_keyword(df['สถานะ'], kw_elder_refuse) & (~mask_elder_pending)
+mask_elder_get = has_keyword(df['สถานะ'], kw_elder_get) & (~mask_elder_pending) & (~mask_elder_refuse)
+
+df_elder_get = df[mask_elder_get].copy()
+df_elder_get['กลุ่มย่อย'] = 'สูงอายุได้เบี้ย'
+
+df_elder_pending = df[mask_elder_pending].copy()
+df_elder_pending['กลุ่มย่อย'] = 'สูงอายุได้เบี้ย (รอขึ้นทะเบียน)'
+
+df_elder_refuse = df[mask_elder_refuse].copy()
+df_elder_refuse['กลุ่มย่อย'] = 'ปฏิเสธรับเบี้ยสูงอายุ'
+
+df_elder_all = pd.concat([df_elder_get, df_elder_pending, df_elder_refuse], ignore_index=True)
+
+# ส่วนที่ 2: ผู้พิการ
 df_dis_all, df_dis_get, df_dis_not = build_two_group_df(
     df, ['พิการได้เบี้ย'], ['พิการไม่ได้เบี้ย'], 'พิการได้เบี้ย', 'พิการไม่ได้เบี้ย'
 )
@@ -218,7 +236,8 @@ def generate_pdf(total_male=0, total_female=0, as_of_date=None):
     draw_section("1. สถิติผู้สูงอายุ", [
         make_row("ผู้สูงอายุทั้งหมด", df_elder_all, t_e),
         make_row("- สูงอายุได้เบี้ย", df_elder_get, t_e),
-        make_row("- สูงอายุไม่ได้เบี้ย", df_elder_not, t_e),
+        make_row("- สูงอายุได้เบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_e),
+        make_row("- ปฏิเสธรับเบี้ยสูงอายุ", df_elder_refuse, t_e),
     ])
 
     t_d = df_dis_all.shape[0]
@@ -326,7 +345,10 @@ def generate_excel(password=EXCEL_PASSWORD, total_male=0, total_female=0, as_of_
         current_row[0] += 2
 
     add_table(make_excel_rows([
-        ('ผู้สูงอายุทั้งหมด', df_elder_all), ('สูงอายุได้เบี้ย', df_elder_get), ('สูงอายุไม่ได้เบี้ย', df_elder_not)
+        ('ผู้สูงอายุทั้งหมด', df_elder_all),
+        ('สูงอายุได้เบี้ย', df_elder_get),
+        ('สูงอายุได้เบี้ย (รอขึ้นทะเบียน)', df_elder_pending),
+        ('ปฏิเสธรับเบี้ยสูงอายุ', df_elder_refuse)
     ], df_elder_all.shape[0]), "1. สถิติผู้สูงอายุ")
 
     add_table(make_excel_rows([
@@ -496,9 +518,9 @@ def render_group_section(title, df_all, df_get, df_not, label_get, label_not):
     fig.update_layout(margin=dict(t=35, b=10, l=10, r=10), height=320)
     st.plotly_chart(fig, use_container_width=True)
 
-def render_aids_card(title, sub_df, total_aids, accent_color):
+def render_sub_card(title, sub_df, total_parent, accent_color):
     t, m, f, pm, pf = get_gender_summary(sub_df)
-    pct_total = (t / total_aids * 100) if total_aids > 0 else 0
+    pct_total = (t / total_parent * 100) if total_parent > 0 else 0
     return f"""
     <div style="background-color: #f8f9fa; padding: 12px; border-radius: 8px; border-top: 4px solid {accent_color}; border-left: 1px solid #e0e0e0; border-right: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; text-align: center; margin-bottom: 10px;">
         <div style="font-size: 13px; font-weight: bold; color: #2c3e50;">{title}</div>
@@ -526,11 +548,23 @@ def render_kpi_box(label, value_text, sub_text, accent_color, gender_html=""):
 main_col1, main_col2 = st.columns(2, gap="large")
 
 with main_col1:
-    render_group_section(
-        "👵👴 1. สถิติผู้สูงอายุ",
-        df_elder_all, df_elder_get, df_elder_not,
-        "สูงอายุได้เบี้ย", "สูงอายุไม่ได้เบี้ย"
-    )
+    # 1. สถิติผู้สูงอายุ (3 กลุ่ม แยกชาย-หญิง ไม่มีกราฟวงกลม)
+    st.subheader("👵👴 1. สถิติผู้สูงอายุ")
+    if not df_elder_all.empty:
+        t_all, m_all, f_all, pm_all, pf_all = get_gender_summary(df_elder_all)
+        st.metric(
+            "ผู้สูงอายุรวมทั้งหมด",
+            f"{t_all} คน",
+            f"ชาย {m_all} ({pm_all:.1f}%) | หญิง {f_all} ({pf_all:.1f}%)",
+            delta_color="off"
+        )
+        c1, c2, c3 = st.columns(3)
+        c1.markdown(render_sub_card("สูงอายุได้เบี้ย", df_elder_get, t_all, "#2ecc71"), unsafe_allow_html=True)
+        c2.markdown(render_sub_card("สูงอายุได้เบี้ย (รอขึ้นทะเบียน)", df_elder_pending, t_all, "#3498db"), unsafe_allow_html=True)
+        c3.markdown(render_sub_card("ปฏิเสธรับเบี้ยสูงอายุ", df_elder_refuse, t_all, "#e74c3c"), unsafe_allow_html=True)
+    else:
+        st.info("ไม่มีข้อมูลผู้สูงอายุ")
+
     st.divider()
 
     st.subheader("👶 3. สถิติเด็กติดมารดา")
@@ -557,12 +591,12 @@ with main_col2:
 
         # แสดงการ์ด 4 กลุ่มย่อยแบบ 2x2 เพื่อให้อ่านง่าย
         r1c1, r1c2 = st.columns(2)
-        r1c1.markdown(render_aids_card("ได้รับเบี้ย AIDS แล้ว", df_aids_got, t_all, "#2ecc71"), unsafe_allow_html=True)
-        r1c2.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_all, "#3498db"), unsafe_allow_html=True)
+        r1c1.markdown(render_sub_card("ได้รับเบี้ย AIDS แล้ว", df_aids_got, t_all, "#2ecc71"), unsafe_allow_html=True)
+        r1c2.markdown(render_sub_card("ประสงค์รับเบี้ย AIDS และอยู่ระหว่างขึ้นทะเบียน", df_aids_pending, t_all, "#3498db"), unsafe_allow_html=True)
 
         r2c1, r2c2 = st.columns(2)
-        r2c1.markdown(render_aids_card("ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
-        r2c2.markdown(render_aids_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
+        r2c1.markdown(render_sub_card("ประสงค์รับเบี้ย AIDS (รอเอกสารจากญาติ)", df_aids_wish, t_all, "#f39c12"), unsafe_allow_html=True)
+        r2c2.markdown(render_sub_card("ไม่ประสงค์รับเบี้ย AIDS", df_aids_no, t_all, "#e74c3c"), unsafe_allow_html=True)
     else:
         st.info("ไม่มีข้อมูลผู้ป่วย AIDS")
 
